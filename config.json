@@ -1,0 +1,6 @@
+{
+  "_catatan": "Pengaturan bersama untuk semua anggota tim. JANGAN taruh token/API key di sini. Environment variable dengan nama sama (SLACK_CHANNEL_ID, REPORT_SENDER) mengalahkan nilai di file ini.",
+  "slack_channel_id": "C0CQR19EL4E",
+  "slack_channel_name": "#testing-report-automation",
+  "report_sender": "slack_user"
+}
