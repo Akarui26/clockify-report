@@ -104,16 +104,33 @@ git -C "$HOME\.claude\skills\clockify-report" pull
 
 macOS: `git -C ~/.claude/skills/clockify-report pull`
 
-## Pengaturan bersama (`config.json`)
+## Channel tujuan
+
+Bawaan tim: **#daily-reports** (diatur di `config.json` repo). Setiap orang boleh memilih channel
+sendiri; pilihan itu disimpan di komputernya (`~/.daily-report/config.json`) dan tidak mengubah repo.
+
+Cara paling mudah: minta di Claude, mis. *"ganti channel daily report saya ke C0123ABCD"*. Atau
+jalankan setup lagi (ada pertanyaan channel), atau langsung:
+
+```powershell
+python -B "$HOME\.claude\skills\clockify-report\scripts\run_attendance.py" --set-channel C0123ABCD --channel-name "#tim-a"
+python -B "$HOME\.claude\skills\clockify-report\scripts\run_attendance.py" --show-channel
+python -B "$HOME\.claude\skills\clockify-report\scripts\run_attendance.py" --reset-channel
+```
+
+(macOS: `python3` dan path `~/.claude/skills/clockify-report/...`.)
+
+Channel ID ada di Slack: klik nama channel → bagian paling bawah dialog (diawali `C`). Akun Slack
+Anda harus sudah bergabung ke channel itu.
+
+Urutan prioritas: env var `SLACK_CHANNEL_ID` > pengaturan pribadi > `config.json` tim.
+
+## Pengaturan tim (`config.json`)
 
 | Kunci | Arti |
 |---|---|
-| `slack_channel_id` / `slack_channel_name` | Channel tujuan laporan |
+| `slack_channel_id` / `slack_channel_name` | Channel bawaan bila orang belum memilih sendiri |
 | `report_sender` | `slack_user` (atas nama akun sendiri) |
-
-Pindah channel cukup dengan mengubah `config.json` di repo; anggota tim mendapat perubahan lewat
-`git pull`. Env var `SLACK_CHANNEL_ID` / `REPORT_SENDER` di komputer seseorang akan mengalahkan
-nilai di `config.json` (untuk pengujian).
 
 **Jangan pernah** menaruh API key atau token di file mana pun di repo ini.
 

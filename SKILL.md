@@ -37,6 +37,18 @@ python -B "<SKILL_DIR>/scripts/run_attendance.py" --send      # kirim
 
 Di macOS pakai `python3` (bukan `python`) untuk semua perintah di atas.
 
+Channel tujuan bisa diatur per orang (disimpan di `~/.daily-report/config.json`, bukan rahasia).
+Bawaan tim ada di `config.json` repo. Bila pengguna minta ganti channel, jalankan:
+
+```bash
+python -B "<SKILL_DIR>/scripts/run_attendance.py" --show-channel                       # channel yang berlaku
+python -B "<SKILL_DIR>/scripts/run_attendance.py" --set-channel C0123ABCD --channel-name "#nama"
+python -B "<SKILL_DIR>/scripts/run_attendance.py" --reset-channel                      # kembali ke bawaan tim
+```
+
+Channel ID ada di Slack: klik nama channel → bagian paling bawah dialog. Nama `#channel` saja tidak
+cukup; minta pengguna menyalin ID-nya. Tampilkan `channel_tujuan` dari `--detect` di P0.
+
 Opsi: `--date YYYY-MM-DD` (laporan tanggal lain), `--answers PATH`, `--sender slack_webhook|slack_user`.
 Exit code: 0 OK, 2 env var/konfigurasi, 3 Clockify, 4 Slack, 5 isian kosong / jawaban tidak valid /
 identitas tidak cocok / screenshot belum ada. Bila exit 2 atau error scope/token, sampaikan env var
@@ -57,7 +69,7 @@ Jalankan `--detect`. Simpan hasilnya dalam ingatan percakapan: `nama`, `tanggal`
 `nama` sudah berupa nama lengkap akun Slack bila `nama_sumber` = `slack` (sender `slack_user`);
 bila `clockify`, nama diambil dari profil Clockify (mode webhook/uji coba). Tampilkan:
 > Laporan atas nama: **{nama}** (sumber: {nama_sumber}) — tanggal {tanggal}
-> Akan dikirim lewat: {pengirim.label} sebagai **{pengirim.nama}**
+> Akan dikirim lewat: {pengirim.label} sebagai **{pengirim.nama}** ke **{channel_tujuan}**
 > Benar?
 
 - Jika `pengirim.error` ada, tampilkan pesannya.

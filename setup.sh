@@ -118,7 +118,22 @@ step "Slack User OAuth Token"
 echo "  Ambil di api.slack.com/apps > app \"Daily Report\" > OAuth & Permissions > User OAuth Token (xoxp-...)."
 store_secret SLACK_USER_TOKEN "Tempel Slack User OAuth Token (input tersembunyi)" validate_slack || exit 1
 
-# 3. Cek koneksi (tanpa mengirim) ----------------------------------------
+# 3. Channel tujuan (pengaturan pribadi, bukan rahasia) ---------------------
+step "Channel Slack tujuan"
+echo "  Saat ini: $("$PYTHON" -B "$RUNNER" --show-channel)"
+echo "  Channel ID ada di Slack: klik nama channel > bagian paling bawah dialog (mis. C0123ABCD)."
+while true; do
+    printf '  Tekan Enter untuk memakai channel ini, ketik "bawaan" untuk channel tim, atau tempel Channel ID lain: '
+    read -r channel
+    channel="$(printf '%s' "$channel" | tr -d '[:space:]')"
+    if [ -z "$channel" ]; then ok "Channel tidak diubah."; break; fi
+    if [ "$channel" = "bawaan" ]; then "$PYTHON" -B "$RUNNER" --reset-channel; break; fi
+    printf '  Nama channel untuk label (opsional, mis. #tim-a): '
+    read -r channel_name
+    if "$PYTHON" -B "$RUNNER" --set-channel "$channel" --channel-name "$channel_name"; then break; fi
+done
+
+# 4. Cek koneksi (tanpa mengirim) ----------------------------------------
 step "Cek koneksi Clockify & Slack (tidak mengirim pesan)"
 "$PYTHON" -B "$RUNNER" --check
 code=$?
@@ -126,7 +141,7 @@ code=$?
 echo
 if [ "$code" -eq 0 ]; then
     ok "Semua siap."
-    echo "  1. Pastikan akun Slack Anda sudah bergabung ke channel tujuan (lihat config.json)."
+    echo "  1. Pastikan akun Slack Anda sudah bergabung ke channel tujuan: $("$PYTHON" -B "$RUNNER" --show-channel)"
     echo "  2. Tutup aplikasi Claude sepenuhnya (Cmd+Q) lalu buka lagi."
     echo "  3. Ketik /clockify-report di Claude Code."
 else

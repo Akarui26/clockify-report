@@ -95,13 +95,40 @@ def load_config() -> dict:
     return _config_cache
 
 
+def user_config_path() -> Path:
+    """Pengaturan pribadi (tanpa rahasia) milik orang di komputer ini."""
+    return Path.home() / ".daily-report" / "config.json"
+
+
+def load_user_config() -> dict:
+    path = user_config_path()
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    except json.JSONDecodeError as exc:
+        raise ConfigError(f"{path} tidak valid: {exc}") from None
+    return data if isinstance(data, dict) else {}
+
+
+def save_user_config(data: dict) -> Path:
+    path = user_config_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return path
+
+
 def get_setting(env_name: str, config_key: str, default: str | None = None) -> str | None:
-    """Env var (bila di-set) mengalahkan config.json; lalu nilai default."""
+    """Urutan prioritas: env var > pengaturan pribadi (~/.daily-report/config.json)
+    > config.json tim (di repo) > default."""
     value = os.environ.get(env_name, "").strip()
     if value:
         return value
-    value = str(load_config().get(config_key) or "").strip()
-    return value or default
+    for source in (load_user_config(), load_config()):
+        value = str(source.get(config_key) or "").strip()
+        if value:
+            return value
+    return default
 
 
 def require_setting(env_name: str, config_key: str) -> str:
@@ -111,6 +138,34 @@ def require_setting(env_name: str, config_key: str) -> str:
             f"{env_name} belum di-set (env var) dan '{config_key}' kosong di config.json."
         )
     return value
+
+
+def channel_setting() -> dict:
+    """Channel Slack tujuan beserta namanya dan dari mana nilai itu berasal.
+
+    Nama hanya diambil dari sumber yang sama dengan ID agar tidak salah label.
+    """
+    env_id = os.environ.get("SLACK_CHANNEL_ID", "").strip()
+    if env_id:
+        return {
+            "id": env_id,
+            "nama": os.environ.get("SLACK_CHANNEL_NAME", "").strip(),
+            "sumber": "env var SLACK_CHANNEL_ID",
+        }
+    for source, label in ((load_user_config(), "pengaturan pribadi"), (load_config(), "bawaan tim")):
+        channel_id = str(source.get("slack_channel_id") or "").strip()
+        if channel_id:
+            return {
+                "id": channel_id,
+                "nama": str(source.get("slack_channel_name") or "").strip(),
+                "sumber": label,
+            }
+    raise ConfigError("Channel Slack tujuan belum diatur (config.json tim kosong).")
+
+
+def describe_channel(channel: dict) -> str:
+    label = f"{channel['nama']} ({channel['id']})" if channel.get("nama") else channel["id"]
+    return f"{label} - {channel['sumber']}"
 
 
 def work_dir() -> Path:

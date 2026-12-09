@@ -3,8 +3,8 @@
 Env var:
   SLACK_USER_TOKEN  - user token (xoxp-...) milik orang yang melapor.
                       User Token Scopes: chat:write, files:write, users:read, users:read.email
-  SLACK_CHANNEL_ID  - ID channel tujuan (mis. C0123ABCD). Opsional: bawaan diambil dari
-                      config.json (slack_channel_id) yang sama untuk semua anggota tim.
+Channel tujuan: lihat common.channel_setting() — env SLACK_CHANNEL_ID >
+pengaturan pribadi (~/.daily-report/config.json, diisi --set-channel) > config.json tim.
 
 API: auth.test (tanpa scope), users.info (users:read + users:read.email),
      chat.postMessage (chat:write).
@@ -15,7 +15,14 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from common import HttpError, http_request, parse_json, require_env, require_setting
+from common import (
+    HttpError,
+    channel_setting,
+    describe_channel,
+    http_request,
+    parse_json,
+    require_env,
+)
 
 from .base import BaseSender, SenderError, slack_escape
 
@@ -31,7 +38,8 @@ class SlackUserSender(BaseSender):
 
     def __init__(self):
         self._token = require_env("SLACK_USER_TOKEN")
-        self._channel = require_setting("SLACK_CHANNEL_ID", "slack_channel_id")
+        self._channel_info = channel_setting()
+        self._channel = self._channel_info["id"]
         # xoxe.xoxp- = user token dari app dengan token rotation (kedaluwarsa ~12 jam).
         self.rotating = self._token.startswith("xoxe.xoxp-")
         if not (self._token.startswith("xoxp-") or self.rotating):
@@ -107,7 +115,7 @@ class SlackUserSender(BaseSender):
             "sender": self.name,
             "workspace": identity.get("workspace"),
             "akun": identity.get("nama"),
-            "channel_id": self._channel,
+            "channel": describe_channel(self._channel_info),
             "catatan": "Token valid. Pastikan akun ini sudah bergabung ke channel tujuan.",
             "peringatan": (
                 "Token rotation aktif (xoxe.xoxp-): token kedaluwarsa sekitar 12 jam. "
@@ -175,7 +183,7 @@ class SlackUserSender(BaseSender):
         return {
             "ok": True,
             "sender": self.name,
-            "channel": self._channel,
+            "channel": describe_channel(self._channel_info),
             "lampiran": image.name,
             "dikirim_sebagai": self.identity().get("nama"),
         }

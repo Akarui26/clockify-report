@@ -80,7 +80,25 @@ Read-Secret -Name 'SLACK_USER_TOKEN' -Prompt 'Tempel Slack User OAuth Token (inp
     return 'Token harus diawali xoxp-.'
 }
 
-# 3. Cek koneksi (tanpa mengirim) ----------------------------------------
+# 3. Channel tujuan (pengaturan pribadi, bukan rahasia) ---------------------
+Write-Step 'Channel Slack tujuan'
+$current = & $Python -B $Runner --show-channel
+Write-Host "  Saat ini: $current"
+Write-Host '  Channel ID ada di Slack: klik nama channel > bagian paling bawah dialog (mis. C0123ABCD).'
+while ($true) {
+    $channel = (Read-Host '  Tekan Enter untuk memakai channel ini, ketik "bawaan" untuk channel tim, atau tempel Channel ID lain').Trim()
+    if (-not $channel) { Write-Ok 'Channel tidak diubah.'; break }
+    if ($channel -eq 'bawaan') { & $Python -B $Runner --reset-channel; break }
+    $channelName = (Read-Host '  Nama channel untuk label (opsional, mis. #tim-a)').Trim()
+    # PowerShell 5.1 membuang argumen string kosong ke program native, jadi --channel-name
+    # hanya ditambahkan bila diisi.
+    $channelArgs = @('--set-channel', $channel)
+    if ($channelName) { $channelArgs += @('--channel-name', $channelName) }
+    & $Python -B $Runner @channelArgs
+    if ($LASTEXITCODE -eq 0) { break }
+}
+
+# 4. Cek koneksi (tanpa mengirim) ----------------------------------------
 Write-Step 'Cek koneksi Clockify & Slack (tidak mengirim pesan)'
 foreach ($name in @('CLOCKIFY_API_KEY', 'SLACK_USER_TOKEN', 'SLACK_CHANNEL_ID', 'REPORT_SENDER')) {
     $value = [Environment]::GetEnvironmentVariable($name, 'User')
@@ -92,7 +110,7 @@ $code = $LASTEXITCODE
 Write-Host ""
 if ($code -eq 0) {
     Write-Ok 'Semua siap.'
-    Write-Host '  1. Pastikan akun Slack Anda sudah bergabung ke channel tujuan (lihat config.json).'
+    Write-Host "  1. Pastikan akun Slack Anda sudah bergabung ke channel tujuan: $(& $Python -B $Runner --show-channel)"
     Write-Host '  2. Tutup aplikasi Claude sepenuhnya lalu buka lagi (agar membaca env var baru).'
     Write-Host '  3. Ketik /clockify-report di Claude Code.'
 } else {

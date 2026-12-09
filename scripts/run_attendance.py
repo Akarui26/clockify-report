@@ -8,6 +8,12 @@ Mode (pilih satu):
   --dry-run    (bawaan) Cetak draf Daily Report ke stdout, tidak mengirim.
   --send       Susun ulang laporan lalu kirim lewat sender terpilih.
 
+Pengaturan channel pribadi (disimpan di ~/.daily-report/config.json, tanpa rahasia):
+  --show-channel                 Tampilkan channel tujuan yang berlaku.
+  --set-channel ID [--channel-name "#nama"]
+                                 Kirim laporan Anda ke channel lain (ID mis. C0123ABCD).
+  --reset-channel                Kembali ke channel bawaan tim (config.json repo).
+
 Opsi:
   --answers PATH       File JSON jawaban pengguna (lembur, sedang dikerjakan, screenshot, dst.).
                        Bawaan: ~/.daily-report/answers.json bila ada.
@@ -20,9 +26,9 @@ Opsi:
 Nama laporan: nama lengkap akun Slack (sender slack_user); bila sender tidak
 membawa identitas pribadi (slack_webhook), dipakai nama profil Clockify.
 
-Rahasia (env var, diisi lewat setup.ps1; jangan pernah ditulis ke file):
+Rahasia (Windows: env var via setup.ps1; macOS: Keychain via setup.sh; jangan pernah ke file):
   CLOCKIFY_API_KEY, SLACK_USER_TOKEN   (SLACK_WEBHOOK_URL hanya untuk sender slack_webhook)
-Pengaturan bersama (config.json; env var dengan nama sama mengalahkannya):
+Pengaturan (prioritas: env var > ~/.daily-report/config.json pribadi > config.json tim):
   SLACK_CHANNEL_ID / slack_channel_id, REPORT_SENDER / report_sender
 
 Exit code: 0 OK | 2 konfigurasi | 3 Clockify | 4 sender | 5 laporan/jawaban belum valid
@@ -32,6 +38,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from datetime import date, datetime
 from pathlib import Path
@@ -39,7 +46,17 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from clockify_client import ClockifyClient  # noqa: E402
-from common import ConfigError, HttpError, get_setting, now_wib, work_dir  # noqa: E402
+from common import (  # noqa: E402
+    ConfigError,
+    HttpError,
+    channel_setting,
+    describe_channel,
+    get_setting,
+    load_user_config,
+    now_wib,
+    save_user_config,
+    work_dir,
+)
 from report_builder import (  # noqa: E402
     LEMBUR_NOTICE,
     AnswersError,
@@ -69,6 +86,10 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     mode.add_argument("--detect", action="store_true", help="cetak JSON deteksi")
     mode.add_argument("--dry-run", action="store_true", help="cetak draf (bawaan)")
     mode.add_argument("--send", action="store_true", help="kirim laporan")
+    mode.add_argument("--show-channel", action="store_true", help="tampilkan channel tujuan")
+    mode.add_argument("--set-channel", metavar="ID", help="atur channel tujuan pribadi")
+    mode.add_argument("--reset-channel", action="store_true", help="kembali ke channel bawaan tim")
+    parser.add_argument("--channel-name", help="nama channel untuk --set-channel, mis. #tim-a")
     parser.add_argument("--answers", type=Path, help="file JSON jawaban pengguna")
     parser.add_argument("--date", help="tanggal laporan YYYY-MM-DD (WIB)")
     parser.add_argument("--sender", choices=available_senders(), help="channel pengiriman")
@@ -219,9 +240,7 @@ def cmd_detect(report_date: date, sender_name: str) -> int:
     data["identitas_cocok"] = None if identity.get("error") else problem is None
     data["masalah_identitas"] = problem
     data["catatan_lembur"] = LEMBUR_NOTICE
-    data["channel_tujuan"] = get_setting("SLACK_CHANNEL_NAME", "slack_channel_name") or get_setting(
-        "SLACK_CHANNEL_ID", "slack_channel_id"
-    )
+    data["channel_tujuan"] = describe_channel(channel_setting())
     data["folder_kerja"] = str(work_dir())
     _print_json(data)
     return EXIT_OK
@@ -295,11 +314,56 @@ def cmd_send(report_date: date, answers: dict, sender_name: str, identity_confir
     return EXIT_OK
 
 
+_CHANNEL_ID_RE = re.compile(r"^[CG][A-Z0-9]{8,}$")
+
+
+def cmd_show_channel() -> int:
+    print(describe_channel(channel_setting()))
+    return EXIT_OK
+
+
+def cmd_set_channel(channel_id: str, channel_name: str | None) -> int:
+    channel_id = channel_id.strip().upper()
+    if not _CHANNEL_ID_RE.match(channel_id):
+        raise ConfigError(
+            f"Channel ID tidak valid: {channel_id!r}. Ambil dari Slack: klik nama channel > "
+            "bagian paling bawah dialog (mis. C0123ABCD). Nama channel (#...) tidak bisa dipakai."
+        )
+    config = load_user_config()
+    config["slack_channel_id"] = channel_id
+    name = (channel_name or "").strip()
+    if name and not name.startswith("#"):
+        name = "#" + name
+    if name:
+        config["slack_channel_name"] = name
+    else:
+        config.pop("slack_channel_name", None)
+    path = save_user_config(config)
+    print(f"Channel pribadi disimpan di {path}")
+    print(f"Channel tujuan sekarang: {describe_channel(channel_setting())}")
+    return EXIT_OK
+
+
+def cmd_reset_channel() -> int:
+    config = load_user_config()
+    config.pop("slack_channel_id", None)
+    config.pop("slack_channel_name", None)
+    save_user_config(config)
+    print(f"Channel pribadi dihapus. Channel tujuan sekarang: {describe_channel(channel_setting())}")
+    return EXIT_OK
+
+
 def main(argv: list[str] | None = None) -> int:
     _utf8_stdout()
     args = _parse_args(argv)
     sender_name = _sender_name(args)
     try:
+        if args.show_channel:
+            return cmd_show_channel()
+        if args.set_channel is not None:
+            return cmd_set_channel(args.set_channel, args.channel_name)
+        if args.reset_channel:
+            return cmd_reset_channel()
         if args.check:
             return cmd_check(sender_name)
         report_date = _report_date(args.date)
