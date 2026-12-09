@@ -1,13 +1,17 @@
 """Utilitas bersama: error, HTTP (urllib, tanpa dependensi), dan zona waktu WIB.
 
-Kredensial TIDAK pernah ditulis di file ini; semuanya dibaca dari environment
-variable oleh modul pemanggil. Pesan error sengaja tidak memuat URL/token.
+Kredensial TIDAK pernah ditulis di file ini; dibaca dari environment variable
+(Windows: diisi setup.ps1) atau, di macOS, dari Keychain (diisi setup.sh).
+Pesan error sengaja tidak memuat URL/token.
 """
 
 from __future__ import annotations
 
+import getpass
 import json
 import os
+import subprocess
+import sys
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -42,12 +46,37 @@ CONFIG_PATH = SKILL_ROOT / "config.json"
 _config_cache: dict | None = None
 
 
+KEYCHAIN_SERVICE_PREFIX = "clockify-report."
+
+
+def _keychain_lookup(name: str) -> str:
+    """macOS: baca rahasia dari Keychain (disimpan oleh setup.sh).
+
+    Dipakai karena aplikasi GUI di macOS (mis. Claude desktop yang dibuka dari
+    Dock) tidak membaca env var dari ~/.zshrc.
+    """
+    if sys.platform != "darwin":
+        return ""
+    account = os.environ.get("USER") or getpass.getuser()
+    try:
+        result = subprocess.run(
+            ["security", "find-generic-password", "-a", account,
+             "-s", KEYCHAIN_SERVICE_PREFIX + name, "-w"],
+            capture_output=True, text=True, timeout=10,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return result.stdout.strip() if result.returncode == 0 else ""
+
+
 def require_env(name: str) -> str:
-    value = os.environ.get(name, "").strip()
+    """Rahasia: env var dulu; di macOS fallback ke Keychain."""
+    value = os.environ.get(name, "").strip() or _keychain_lookup(name)
     if not value:
+        setup = "setup.sh" if sys.platform == "darwin" else "setup.ps1"
         raise ConfigError(
-            f"Environment variable {name} belum di-set. "
-            "Jalankan setup.ps1 di folder skill, lalu buka ulang aplikasi Claude/terminal."
+            f"{name} belum di-set. Jalankan {setup} di folder skill, "
+            "lalu buka ulang aplikasi Claude/terminal."
         )
     return value
 
@@ -134,7 +163,13 @@ def http_request(
         body = exc.read().decode("utf-8", errors="replace") if exc.fp else ""
         raise HttpError(service, exc.code, _short(body) or exc.reason) from None
     except urllib.error.URLError as exc:
-        raise HttpError(service, None, str(exc.reason)) from None
+        detail = str(exc.reason)
+        if "CERTIFICATE_VERIFY_FAILED" in detail and sys.platform == "darwin":
+            detail += (
+                " (macOS + Python dari python.org: jalankan 'Install Certificates.command' "
+                "di folder Applications/Python 3.x, lalu coba lagi)"
+            )
+        raise HttpError(service, None, detail) from None
     except TimeoutError:
         raise HttpError(service, None, f"timeout setelah {timeout} detik") from None
 

@@ -1,0 +1,4 @@
+# setup.sh harus berakhiran LF agar jalan di macOS; setup.ps1 aman dengan CRLF.
+*.sh  text eol=lf
+*.ps1 text eol=crlf
+*.py  text eol=lf

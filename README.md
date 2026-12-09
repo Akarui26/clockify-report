@@ -11,21 +11,31 @@ selesai, kendala, rencana besok, screenshot) → laporan langsung terkirim.
 
 ## Pemasangan (sekali per komputer, ±10 menit)
 
+Bisa dipakai di **Windows** dan **macOS**. Repo ini public: tidak perlu akun GitHub untuk memasang.
+
 ### Yang dibutuhkan
-- **Claude Code** (aplikasi Claude desktop, tab Code).
-- **Python 3.10+** — https://www.python.org/downloads/ (centang *Add python.exe to PATH*).
-- **Git** — https://git-scm.com/download/win
-- Akun **Clockify** dan akun **Slack** Mangcoding dengan **email yang sama**.
-- Akses ke repo GitHub skill ini (minta diundang sebagai collaborator).
+
+| | Windows | macOS |
+|---|---|---|
+| Claude Code | Aplikasi Claude desktop (tab Code) | Aplikasi Claude desktop (tab Code) |
+| Python | 3.10+ dari https://www.python.org/downloads/ (centang *Add python.exe to PATH*) | 3.9+ — sudah ada bila menjalankan `xcode-select --install`, atau dari python.org / Homebrew |
+| Git | https://git-scm.com/download/win | Ikut terpasang lewat `xcode-select --install` |
+
+Juga: akun **Clockify** dan akun **Slack** Mangcoding dengan **email yang sama**.
 
 ### Langkah 1 — Pasang skill
-Buka PowerShell, lalu:
+
+**Windows** (PowerShell):
 
 ```powershell
 git clone https://github.com/Akarui26/clockify-report "$HOME\.claude\skills\clockify-report"
 ```
 
-Saat pertama kali, Git akan membuka jendela login GitHub di browser.
+**macOS** (Terminal):
+
+```bash
+git clone https://github.com/Akarui26/clockify-report ~/.claude/skills/clockify-report
+```
 
 ### Langkah 2 — Dapatkan Slack User Token
 1. Pastikan Anda sudah ditambahkan sebagai **Collaborator** app **Daily Report** (minta ke pemilik app).
@@ -39,17 +49,28 @@ app.clockify.me → foto profil → **Preferences** → **Advanced** → **Manag
 
 ### Langkah 4 — Jalankan setup
 
+**Windows** (PowerShell):
+
 ```powershell
 powershell -ExecutionPolicy Bypass -File "$HOME\.claude\skills\clockify-report\setup.ps1"
 ```
 
+**macOS** (Terminal):
+
+```bash
+bash ~/.claude/skills/clockify-report/setup.sh
+```
+
 Setup meminta kedua kredensial dengan **input tersembunyi** (tidak tampil, tidak tersimpan di
-riwayat terminal), menyimpannya sebagai environment variable akun Windows Anda, lalu mengecek
-koneksi Clockify & Slack **tanpa mengirim pesan**.
+riwayat terminal), lalu mengecek koneksi Clockify & Slack **tanpa mengirim pesan**.
+- Windows: disimpan sebagai environment variable akun Windows Anda.
+- macOS: disimpan di **Keychain** (item `clockify-report.CLOCKIFY_API_KEY` dan
+  `clockify-report.SLACK_USER_TOKEN`), karena aplikasi Claude yang dibuka dari Dock tidak membaca
+  env var dari `~/.zshrc`. Env var tetap bisa dipakai dan akan diutamakan bila di-set.
 
 ### Langkah 5 — Mulai pakai
 1. Gabung ke channel tujuan di Slack (lihat `slack_channel_name` di `config.json`).
-2. **Tutup aplikasi Claude sepenuhnya lalu buka lagi.**
+2. **Tutup aplikasi Claude sepenuhnya lalu buka lagi** (macOS: Cmd+Q).
 3. Di Claude Code ketik **`/clockify-report`**.
 
 ---
@@ -81,6 +102,8 @@ Aturan laporan:
 git -C "$HOME\.claude\skills\clockify-report" pull
 ```
 
+macOS: `git -C ~/.claude/skills/clockify-report pull`
+
 ## Pengaturan bersama (`config.json`)
 
 | Kunci | Arti |
@@ -103,6 +126,8 @@ nilai di `config.json` (untuk pengujian).
 | `not_in_channel` | Gabung ke channel tujuan |
 | `Email Clockify (...) berbeda dengan email Slack` | Samakan email kedua akun, atau periksa token/API key milik siapa |
 | `invalid_auth` / `token_revoked` | Ambil User OAuth Token baru, jalankan setup lagi |
+| macOS: `CERTIFICATE_VERIFY_FAILED` | Python dari python.org: buka Finder → Applications → Python 3.x → jalankan **Install Certificates.command** |
+| macOS: `python: command not found` | Pakai `python3`, atau jalankan `xcode-select --install` |
 
 ## Struktur
 
@@ -110,7 +135,8 @@ nilai di `config.json` (untuk pengujian).
 clockify-report/
 ├── SKILL.md              instruksi skill (/clockify-report)
 ├── config.json           pengaturan bersama (tanpa rahasia)
-├── setup.ps1             setup kredensial + cek koneksi
+├── setup.ps1             setup Windows (env var akun Windows) + cek koneksi
+├── setup.sh              setup macOS (Keychain) + cek koneksi
 └── scripts/
     ├── run_attendance.py CLI: --check / --detect / --dry-run / --send
     ├── clockify_client.py

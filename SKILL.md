@@ -35,11 +35,17 @@ python -B "<SKILL_DIR>/scripts/run_attendance.py" --dry-run   # validasi teks la
 python -B "<SKILL_DIR>/scripts/run_attendance.py" --send      # kirim
 ```
 
+Di macOS pakai `python3` (bukan `python`) untuk semua perintah di atas.
+
 Opsi: `--date YYYY-MM-DD` (laporan tanggal lain), `--answers PATH`, `--sender slack_webhook|slack_user`.
 Exit code: 0 OK, 2 env var/konfigurasi, 3 Clockify, 4 Slack, 5 isian kosong / jawaban tidak valid /
 identitas tidak cocok / screenshot belum ada. Bila exit 2 atau error scope/token, sampaikan env var
-atau scope yang kurang (tanpa nilainya) dan sarankan menjalankan setup:
-`powershell -ExecutionPolicy Bypass -File "<SKILL_DIR>/setup.ps1"` (lihat `<SKILL_DIR>/README.md`).
+atau scope yang kurang (tanpa nilainya) dan sarankan pengguna menjalankan setup sendiri di terminal
+(input rahasia tidak boleh lewat chat):
+- Windows: `powershell -ExecutionPolicy Bypass -File "<SKILL_DIR>/setup.ps1"`
+- macOS: `bash "<SKILL_DIR>/setup.sh"`
+
+Lihat `<SKILL_DIR>/README.md`.
 
 ## Alur
 
