@@ -90,7 +90,7 @@ riwayat terminal), lalu mengecek koneksi Clockify & Slack **tanpa mengirim pesan
 Contoh hasil:
 
 ```
-Daily Report - Budi Santoso
+Daily Report - Budi Santoso - 09/12/2026
 
 Jam Masuk  : 08:15
 Jam Pulang : 17:30

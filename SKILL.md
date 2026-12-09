@@ -13,7 +13,7 @@ lalu mengirim ke Slack **hanya setelah pengguna menyetujui draf itu** ("kirim").
 Template (patokan tetap; baris/bagian bertanda opsional hanya muncul bila datanya ada):
 
 ```
-Daily Report - {nama}
+Daily Report - {nama} - {DD/MM/YYYY}
 
 Jam Masuk  : 08:15
 Jam Pulang : 17:30

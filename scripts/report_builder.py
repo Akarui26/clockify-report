@@ -477,7 +477,7 @@ def render_report(detection: Detection, answers: dict | None = None) -> str:
     besok_lines = bullet_section("rencana_besok", "rencana besok")
 
     lines = [
-        f"Daily Report - {detection.user_name}",
+        f"Daily Report - {detection.user_name} - {fmt_date(report_date)}",
         "",
         f"Jam Masuk  : {jam_masuk}",
         f"Jam Pulang : {jam_pulang}",
