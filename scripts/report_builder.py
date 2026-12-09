@@ -68,10 +68,10 @@ def fmt_date(d: date) -> str:
 def fmt_duration(minutes: int) -> str:
     hours, mins = divmod(max(int(round(minutes)), 0), 60)
     if hours and mins:
-        return f"{hours} jam {mins} menit"
+        return f"{hours} jam {mins} min"
     if hours:
         return f"{hours} jam"
-    return f"{mins} menit"
+    return f"{mins} min"
 
 
 def _minutes(start: datetime, end: datetime) -> int:
@@ -288,10 +288,15 @@ def parse_manual_range(text: str, report_date: date) -> tuple[datetime, datetime
 _DATE_FORMATS = ("%d/%m/%Y", "%Y-%m-%d", "%d-%m-%Y")
 
 
-def normalize_estimate(value: object, report_date: date) -> str:
-    text = str(value or "").strip().casefold()
-    if not text:
-        raise AnswersError("Estimasi selesai kosong.")
+def _is_blank(value: object) -> bool:
+    return value is None or str(value).strip().casefold() in ("", "-", "tidak ada", "tidak tahu")
+
+
+def normalize_estimate(value: object, report_date: date) -> str | None:
+    """Estimasi selesai bersifat opsional: kosong -> None (tidak ditulis)."""
+    if _is_blank(value):
+        return None
+    text = str(value).strip().casefold()
     if text == "besok":
         return fmt_date(report_date + timedelta(days=1))
     if text == "lusa":
@@ -312,8 +317,11 @@ def normalize_estimate(value: object, report_date: date) -> str:
     raise AnswersError(f"Format estimasi tidak dikenali: {value!r} (pakai DD/MM/YYYY)")
 
 
-def normalize_progress(value: object) -> int:
-    text = str(value if value is not None else "").strip().rstrip("%").strip()
+def normalize_progress(value: object) -> int | None:
+    """Progres bersifat opsional: kosong -> None (tidak ditulis)."""
+    if _is_blank(value):
+        return None
+    text = str(value).strip().rstrip("%").strip()
     try:
         number = int(round(float(text)))
     except ValueError:
@@ -385,13 +393,40 @@ def render_report(detection: Detection, answers: dict | None = None) -> str:
             raise AnswersError("Setiap 'lembur_manual' wajib punya field 'jam' (contoh 21:00-22:00).")
         intervals.append(parse_manual_range(item["jam"], report_date))
 
+    lembur_lines: list[str]
     if intervals:
         merged = merge_intervals(intervals)
-        total = sum(_minutes(s, e) for s, e in merged)
-        alasan = str(answers.get("lembur_alasan") or "").strip() or "[isi: alasan lembur]"
-        lembur_line = f"Ya ({format_ranges(merged)} · total {fmt_duration(total)}, alasan: {alasan})"
+        total_lembur = sum(_minutes(s, e) for s, e in merged)
+        lembur_lines = [
+            f"Lembur     : Ya ({format_ranges(merged)})",
+            f"Jam lembur : {fmt_duration(total_lembur)}",
+        ]
+        alasan = str(answers.get("lembur_alasan") or "").strip()
+        if alasan:  # opsional: hanya ditulis bila ada
+            lembur_lines.append(f"alasan: {alasan}")
     else:
-        lembur_line = "Tidak"
+        lembur_lines = ["Lembur     : Tidak"]
+
+    # --- Total jam kerja (non-lembur) ----------------------------------------
+    # Gabungan rentang task non-lembur (tumpang tindih tidak dihitung dua kali).
+    # Bila timer masih berjalan dan pengguna memberi jam pulang, potong di jam itu.
+    cutoff: datetime | None = None
+    if answers.get("jam_pulang") and detection.regular_running:
+        h, m = (int(x) for x in jam_pulang.split(":"))
+        cutoff = datetime(report_date.year, report_date.month, report_date.day, tzinfo=WIB) + timedelta(
+            hours=h, minutes=m
+        )
+
+    def clip(intervals: list[tuple[datetime, datetime]]) -> list[tuple[datetime, datetime]]:
+        if cutoff is None:
+            return intervals
+        return [(s, min(e, cutoff)) for s, e in intervals if s < cutoff]
+
+    def task_minutes(task: TaskGroup) -> int:
+        return sum(_minutes(s, e) for s, e in clip(task.intervals))
+
+    regular = clip([iv for t in detection.tasks for iv in t.intervals])
+    total_kerja = sum(_minutes(s, e) for s, e in merge_intervals(regular)) if regular else 0
 
     # --- Tugas selesai ------------------------------------------------------
     moved = answers.get("pindah_ke_sedang_dikerjakan") or []
@@ -401,8 +436,10 @@ def render_report(detection: Detection, answers: dict | None = None) -> str:
     if unknown:
         raise AnswersError(f"Id task tidak dikenal di 'pindah_ke_sedang_dikerjakan': {unknown}")
     done_tasks = [t for t in detection.tasks if t.id not in set(moved)]
+    # Proyek hanya ditulis bila tercatat di Clockify (data opsional).
+    done_tasks = [t for t in done_tasks if task_minutes(t) > 0]
     done_lines = [
-        f"{i}. {t.project or NO_PROJECT} - {t.description} - {fmt_duration(t.minutes)}"
+        f"{i}. " + " - ".join(p for p in (t.project, t.description, fmt_duration(task_minutes(t))) if p)
         for i, t in enumerate(done_tasks, start=1)
     ]
 
@@ -419,10 +456,15 @@ def render_report(detection: Detection, answers: dict | None = None) -> str:
                 raise AnswersError("Setiap 'sedang_dikerjakan' wajib punya field 'tugas'.")
             proyek = str(item.get("proyek") or "").strip()
             tugas = str(item["tugas"]).strip()
+            # Progres & estimasi opsional: hanya ditulis bila ada isinya.
             progres = normalize_progress(item.get("progres"))
             estimasi = normalize_estimate(item.get("estimasi"), report_date)
-            label = f"{proyek} - {tugas}" if proyek else tugas
-            wip_lines.append(f"{i}. {label} - progres {progres}% - estimasi selesai {estimasi}")
+            parts = [proyek, tugas]
+            if progres is not None:
+                parts.append(f"progres {progres}%")
+            if estimasi:
+                parts.append(f"estimasi selesai {estimasi}")
+            wip_lines.append(f"{i}. " + " - ".join(p for p in parts if p))
 
     # --- Kendala & rencana besok -------------------------------------------
     def bullet_section(key: str, question: str) -> list[str]:
@@ -435,11 +477,14 @@ def render_report(detection: Detection, answers: dict | None = None) -> str:
     besok_lines = bullet_section("rencana_besok", "rencana besok")
 
     lines = [
-        f"Daily Report - {detection.user_name} - {fmt_date(report_date)}",
+        f"Daily Report - {detection.user_name}",
+        "",
         f"Jam Masuk  : {jam_masuk}",
         f"Jam Pulang : {jam_pulang}",
-        f"Lembur     : {lembur_line}",
     ]
+    if total_kerja:
+        lines.append(f"Total : {fmt_duration(total_kerja)}")
+    lines += lembur_lines
     # Bagian di bawah hanya ditulis bila ada isinya (atau masih placeholder).
     # Baris Lembur selalu ada karena Ya/Tidak-nya adalah data.
     for title, body in (

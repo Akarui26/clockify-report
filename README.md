@@ -5,7 +5,7 @@ mengirimnya ke Slack **atas nama akun Slack Anda sendiri**, lengkap dengan scree
 Clockify di bawah pesan.
 
 Ketik `/clockify-report` di Claude Code → jawab beberapa pertanyaan (lembur, task yang belum
-selesai, kendala, rencana besok, screenshot) → laporan langsung terkirim.
+selesai, kendala, rencana besok, screenshot) → periksa draf akhir → jawab `kirim`.
 
 ---
 
@@ -81,20 +81,49 @@ riwayat terminal), lalu mengecek koneksi Clockify & Slack **tanpa mengirim pesan
 |---|---|
 | Identitas & lembur | `benar, tidak lembur` |
 | Lembur yang belum dicatat | `21:00-22:00 - IIHA - Cek bug form` |
-| Task yang belum selesai | `FoodBunny - Halaman artikel Markdown - 60% - 10/12` |
+| Task yang belum selesai | `FoodBunny - Halaman artikel Markdown - 60% - 10/12` (persen & tanggal opsional) |
 | Kendala | `tidak ada` |
 | Rencana besok | `Lanjut halaman Markdown FoodBunny` |
 | Screenshot | tempel screenshot report Clockify hari ini di chat |
+| Draf akhir | `kirim`, `ubah ...`, atau `batal` |
+
+Contoh hasil:
+
+```
+Daily Report - Budi Santoso
+
+Jam Masuk  : 08:15
+Jam Pulang : 17:30
+Total : 7 jam 40 min
+Lembur     : Ya (18:30-20:30)
+Jam lembur : 2 jam
+alasan: deploy website klien
+
+Tugas Selesai:
+1. IIHA - Perbaikan form registrasi konferensi - 3 jam
+
+Sedang Dikerjakan:
+1. FoodBunny - Halaman artikel versi Markdown - progres 60% - estimasi selesai 10/12/2026
+
+Kendala / Butuh Bantuan:
+- Menunggu akses hosting dari klien IIHA
+
+Rencana Besok:
+- Lanjut halaman Markdown FoodBunny
+```
 
 Aturan laporan:
 - Hari laporan = 00:00–23:59 WIB; task dihitung bila beririsan dengan hari itu.
+- **Total** = jumlah jam kerja non-lembur dari Clockify (jam yang tumpang tindih dihitung sekali).
 - **Lembur** = task yang tag atau nama proyeknya mengandung "lembur" — hanya itu yang dibaca
-  sebagai lembur. Ditulis dalam satu baris (rentang jam, total, alasan rangkuman).
-- Bagian yang kosong (Sedang Dikerjakan, Kendala, dst.) tidak ditulis; baris Lembur selalu ada.
+  sebagai lembur. Bila tidak lembur cukup `Lembur : Tidak`.
+- Data tambahan bersifat **opsional**: proyek, progres, estimasi selesai, dan alasan lembur hanya
+  ditulis bila tercatat di Clockify atau Anda sebutkan.
+- Bagian yang kosong (Sedang Dikerjakan, Kendala, Rencana Besok) tidak ditulis.
 - Nama di laporan diambil dari **nama lengkap akun Slack**. Laporan ditolak bila email Clockify dan
   Slack berbeda.
-- Laporan langsung terkirim setelah semua pertanyaan terjawab. Salah kirim? Edit/hapus pesannya di
-  Slack.
+- Sebelum dikirim, Claude menampilkan **draf akhir**; laporan baru terkirim setelah Anda menjawab
+  `kirim`.
 
 ## Update ke versi terbaru
 

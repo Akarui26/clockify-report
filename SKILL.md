@@ -7,17 +7,47 @@ description: Susun dan kirim Daily Report harian dari Clockify ke Slack (WIB) be
 
 Script `scripts/run_attendance.py` (di folder skill ini) mengambil data Clockify, menghitung jam
 dan lembur secara deterministik, lalu menyusun teks sesuai template Daily Report kantor.
-Tugasmu: menjalankan script, menanyakan hal yang tidak ada di Clockify, lalu **langsung mengirim
-setelah semua pertanyaan (P0–P5) terjawab** — tidak ada pertanyaan konfirmasi "kirim?" lagi.
-Memanggil skill ini dan menjawab semua pertanyaannya adalah persetujuan pengguna untuk mengirim.
+Tugasmu: menjalankan script, menanyakan hal yang tidak ada di Clockify, menampilkan **draf akhir**,
+lalu mengirim ke Slack **hanya setelah pengguna menyetujui draf itu** ("kirim").
+
+Template (patokan tetap; baris/bagian bertanda opsional hanya muncul bila datanya ada):
+
+```
+Daily Report - {nama}
+
+Jam Masuk  : 08:15
+Jam Pulang : 17:30
+Total : 7 jam 40 min                       <- total jam kerja non-lembur dari Clockify
+Lembur     : Ya (18:30-20:30)              <- atau "Tidak" (selalu ada)
+Jam lembur : 2 jam                         <- hanya bila lembur
+alasan: deploy website klien               <- hanya bila lembur dan alasan ada
+
+Tugas Selesai:
+1. IIHA - Perbaikan form registrasi konferensi - 3 jam      <- proyek opsional (bila tercatat)
+
+Sedang Dikerjakan:
+1. FoodBunny - Halaman artikel versi Markdown - progres 60% - estimasi selesai 10/12/2026
+                                           <- proyek, progres, estimasi: masing-masing opsional
+
+Kendala / Butuh Bantuan:
+- Menunggu akses hosting dari klien IIHA
+
+Rencana Besok:
+- Lanjut halaman Markdown FoodBunny
+```
+
+Data tambahan (proyek, progres, estimasi, alasan lembur) **tidak wajib**: ditulis bila tercatat di
+Clockify atau disebut pengguna, dan dilewati tanpa bertanya ulang bila tidak ada. Bagian yang kosong
+(Sedang Dikerjakan, Kendala, Rencana Besok) tidak ditulis.
 
 ## Aturan keras
 
 - Jangan pernah menulis, menampilkan, atau meminta nilai `CLOCKIFY_API_KEY`, `SLACK_WEBHOOK_URL`,
   `SLACK_USER_TOKEN`. Script membacanya sendiri dari environment.
 - Jalankan `--send` hanya bila: semua pertanyaan P0–P5 sudah dijawab, identitas tidak bermasalah,
-  screenshot ada, dan `--dry-run` tidak menyebut isian kosong/masalah lampiran. Bila salah satu
-  belum terpenuhi, tanyakan dulu — jangan kirim.
+  screenshot ada, `--dry-run` tidak menyebut isian kosong/masalah lampiran, **dan pengguna sudah
+  menjawab "kirim" pada draf akhir terbaru**. Setiap perubahan setelah draf = tampilkan draf baru dan
+  minta persetujuan lagi.
 - Kirim hanya sekali per laporan; jangan mengulang `--send` setelah sukses.
 - Satu laporan = satu hari. Jangan membawa jawaban/laporan hari lain.
 - Jangan menambah atau mengarang task yang tidak ada di Clockify atau tidak disebut pengguna.
@@ -95,12 +125,11 @@ Selalu tampilkan catatan ini dulu (dari `catatan_lembur`):
 > Dari task lembur berikut, mana yang sudah selesai? Yang belum, sebutkan progresnya.
 > 1. … 2. …   — contoh jawaban: `1 selesai, 2 belum 50%`
 
-Lalu **rangkum alasan lembur menjadi satu kalimat** yang rapi berbahasa Indonesia, diawali "karena",
+Lalu **rangkum alasan lembur menjadi satu frasa singkat** berbahasa Indonesia (tanpa awalan "karena"),
 berdasarkan deskripsi semua task lembur (tercatat + manual). Status yang belum selesai cukup jadi
-informasi di dalam kalimat itu. Contoh: deskripsi "Tugas IIha" & "deploy damnshoes" (belum, 50%) →
-`karena mengerjakan tugas IIHA dan deploy website Damnshoes yang masih berjalan (progres 50%)`.
-Tampilkan baris lembur yang akan dipakai dan beri tahu bahwa alasan bisa dikoreksi sekarang
-(sebelum pertanyaan berikutnya), karena laporan akan langsung dikirim setelah semua terjawab.
+informasi di dalam frasa itu. Contoh: deskripsi "Tugas IIha" & "deploy damnshoes" (belum, 50%) →
+`mengerjakan tugas IIHA dan deploy website Damnshoes (masih berjalan, progres 50%)`.
+Alasan boleh dikoreksi pengguna di draf akhir.
 Lembur TIDAK dimasukkan ke Tugas Selesai maupun Sedang Dikerjakan.
 
 ### 4. P2 — Task non-lembur yang belum selesai
@@ -110,9 +139,11 @@ Jika `timer_berjalan_non_lembur` true, sebutkan task yang timernya masih berjala
 jam pulang (`HH:MM`).
 
 **P2b** (bila ya):
-> Sebutkan pekerjaan, sudah berapa persen, dan estimasi tanggal selesai. Satu per baris:
+> Sebutkan pekerjaannya, satu per baris. Persen dan estimasi selesai **opsional**:
 > `Proyek - Tugas - Persen - Tanggal`   contoh: `FoodBunny - Halaman artikel Markdown - 60% - 10/12`
+> atau cukup `FoodBunny - Halaman artikel Markdown`
 
+Jangan menanyakan ulang persen/estimasi yang tidak disebut; kosongkan saja field-nya.
 Tahun boleh dihilangkan; "besok"/"lusa" diterima. Cocokkan tiap jawaban dengan daftar `tugas`:
 task yang sama/mirip dipindah dari Tugas Selesai (masukkan id-nya ke `pindah_ke_sedang_dikerjakan`).
 Jika ragu task mana yang dimaksud, tanyakan.
@@ -145,7 +176,7 @@ Tulis ke `<FOLDER_KERJA>/answers.json` (timpa bila ada):
 ```json
 {
   "lembur_manual": [{"jam": "21:00-22:00", "proyek": "IIHA", "tugas": "Cek bug form"}],
-  "lembur_alasan": "karena mengerjakan tugas IIHA dan deploy website Damnshoes yang masih berjalan (progres 50%)",
+  "lembur_alasan": "mengerjakan tugas IIHA dan deploy website Damnshoes (masih berjalan, progres 50%)",
   "pindah_ke_sedang_dikerjakan": ["T3"],
   "sedang_dikerjakan": [
     {"proyek": "FoodBunny", "tugas": "Halaman artikel versi Markdown", "progres": 60, "estimasi": "10/12/2026"}
@@ -163,19 +194,24 @@ Tulis ke `<FOLDER_KERJA>/answers.json` (timpa bila ada):
   itu lalu tidak ditulis sama sekali di laporan (key yang hilang = dianggap belum ditanyakan dan
   muncul sebagai `[isi: ...]`). Baris Lembur selalu ditulis.
 - `jam_masuk` / `jam_pulang` hanya diisi bila pengguna mengoreksi atau timer masih berjalan.
-- `lembur_alasan` wajib bila ada lembur.
+- Opsional (hapus key atau isi `null` bila tidak ada): `proyek`, `progres`, `estimasi` di tiap
+  `sedang_dikerjakan`, dan `lembur_alasan`.
 
-### 7. Validasi diam-diam
-Jalankan `--dry-run` (tanpa meminta konfirmasi). Jika stderr
-menyebut isian kosong atau masalah lampiran, tanyakan bagian itu, perbarui answers.json, ulangi
-langkah ini. Jika bersih, lanjut langsung ke langkah 8.
+### 7. Draf akhir (validasi sebelum kirim)
+Jalankan `--dry-run`. Jika stderr menyebut isian kosong atau masalah lampiran, tanyakan bagian itu,
+perbarui answers.json, ulangi. Jika bersih, tampilkan output **apa adanya** dalam blok kode, sebut
+lampiran screenshot dan channel tujuan, lalu tanya:
+> Kirim laporan ini ke {channel_tujuan}? (kirim / ubah … / batal)
 
-### 8. Kirim langsung
-Jalankan `--send`.
+- **ubah** → perbarui answers.json sesuai permintaan, ulangi langkah 7 (draf baru).
+- **batal** → berhenti, jangan kirim; hapus answers.json dan salinan screenshot.
+- **kirim** → langkah 8.
+
+### 8. Kirim
+Jalankan `--send` (hanya setelah "kirim" pada draf terakhir).
 - Exit 5 karena email Clockify dan Slack berbeda: tampilkan pesannya, tanya pengguna; hanya jika
   pengguna menyatakan benar, ulangi dengan `--identity-confirmed`.
 - Exit lain ≠ 0: tampilkan pesan error; jangan mengulang otomatis lebih dari sekali.
-- Sukses: tampilkan teks laporan yang terkirim (output `--dry-run`) dalam blok kode, sebutkan
-  lampiran screenshot, waktu kirim, dan "dikirim sebagai". Lalu hapus `<FOLDER_KERJA>/answers.json`
+- Sukses: sebutkan waktu kirim, channel, dan "dikirim sebagai" (teksnya sudah tampil di draf). Lalu hapus `<FOLDER_KERJA>/answers.json`
   dan salinan screenshot. Bila ada yang perlu dikoreksi, pengguna menghapus/mengedit pesan di Slack
   sendiri.
